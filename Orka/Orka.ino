@@ -1,6 +1,7 @@
 #include <Adafruit_GFX.h>
 #include <ArduinoJson.h>
 #include <Adafruit_SSD1306.h>
+#include "driver/gpio.h"
 #include <HTTPClient.h>
 #include <Irisoled.h>
 #include <IrisoledAnimation.h>
@@ -15,16 +16,16 @@ String wifiName = "";
 String wifiPassword = "";
 
 // Variables and Characters
-int i = 0;
-int pageNumber = 0;
-int delayedTime = 168;
+uint8_t charPointer = 0;
+uint8_t pageNumber = 0;
+const uint8_t delayedTime = 168;
 bool isWifiSettings = true;
 bool isInName = true;
-int differentLetterSystem = 0;
-char upperCaseLetters[] = {'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'Y', 'Z'};
-char lowerCaseLetters[] = {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'y', 'z'};
-char punctuations[] =     {'!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_','-', '+', '=', ';', ':', '<', '>', ',', '.', '?', '\''};
-char digits[] =           {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'};
+uint8_t differentLetterSystem = 0;
+const char upperCaseLetters[] = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'Y', 'Z' };
+const char lowerCaseLetters[] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'y', 'z' };
+const char punctuations[] = { '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '-', '+', '=', ';', ':', '<', '>', ',', '.', '?', '\'' };
+const char digits[] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' };
 Preferences prfc;
 
 // URL Of the api
@@ -34,35 +35,30 @@ String url = "https://api.open-meteo.com/v1/forecast?timezone=auto&latitude=23.6
 float temp = 0;
 float apparentTemperature = 0;
 float humidity = 0;
-int isDay = 1;
-int weatherCode = -1;
+uint8_t isDay = 1;
+uint8_t weatherCode = -1;
 
 // Time urls
 const char* ntpServer = "pool.ntp.org";
-const long gmtOffset_sec = 21600; 
-const int daylightOffset_sec = 0;
+const uint16_t gmtOffset_sec = 21600;
+const uint8_t daylightOffset_sec = 0;
 
 // Timer Variables
 unsigned long Duration = 0;
 unsigned long startTime = 0;
 bool running = false;
 
-int timerHour = 0;
-int timerMin = 0;
-int timerSecond = 0;
+uint8_t timerHour = 0;
+uint8_t timerMin = 0;
+uint8_t timerSecond = 0;
 
-int pointerOfTimer = 0;
+uint8_t pointerOfTimer = 0;
+bool isWIFI_Running = true;
+bool didTimeSynced = true;
 
 // Icons
-const unsigned char night_icon_8x8 [] PROGMEM = {0x1c, 0x30, 0x62,0x60, 0x64,  0x38, 0x1e,0x00};
-const unsigned char day_icon_8x8 [] PROGMEM = {0x10,0x54, 0x38,0x7c, 0x38, 0x54, 0x10, 0x00};
-
-// GPIO Pins
-#define gpio16 16
-#define gpio17 17
-#define gpio18 18
-#define gpio19 19
-#define gpio23 23
+const unsigned char night_icon_8x8[] PROGMEM = { 0x1c, 0x30, 0x62, 0x60, 0x64, 0x38, 0x1e, 0x00 };
+const unsigned char day_icon_8x8[] PROGMEM = { 0x10, 0x54, 0x38, 0x7c, 0x38, 0x54, 0x10, 0x00 };
 
 #define RESET_PIN -1
 #define SCREEN_HEIGHT 64
@@ -72,31 +68,29 @@ const unsigned char day_icon_8x8 [] PROGMEM = {0x10,0x54, 0x38,0x7c, 0x38, 0x54,
 #define getFrameCount(array) (sizeof(array) / sizeof((array)[0]))
 #define DurationOfAnim 2000
 
-enum emotionalState 
-{
+enum emotionalState {
   IDLE_Face,
   HAPPY_Face,
   SAD_Face,
   ANGRY_DisOriented_Face
 };
-
-
 emotionalState currentAnimation = IDLE_Face;
 
-const uint16_t IdleFaceDelay[] = {100, 200, 300, 400, 500, 100, 100};
-const unsigned char* IdleFace[] = {Irisoled::normal, Irisoled::blink, Irisoled::wink_left, Irisoled::wink_right, Irisoled::blink, Irisoled::normal};
-IrisoledAnimation IdleFaceAnim(IdleFace, getFrameCount(IdleFace), IdleFaceDelay, DurationOfAnim, true);
 
-const uint16_t HappyFaceDelay[] = {100, 1500, 3450, 500};
-const unsigned char* HappyFace[] = {Irisoled::normal, Irisoled::happy, Irisoled::excited, Irisoled::happy, Irisoled::normal};
+const uint16_t IdleFaceDelay[] = { 500, 100, 100, 500 };
+const unsigned char* IdleFace[] = { Irisoled::normal, Irisoled::wink_left, Irisoled::wink_right, Irisoled::normal };
+IrisoledAnimation IdleFaceAnim(IdleFace, getFrameCount(IdleFace), IdleFaceDelay, 700, true);
+
+const uint16_t HappyFaceDelay[] = { 100, 1500, 3450, 500 };
+const unsigned char* HappyFace[] = { Irisoled::normal, Irisoled::happy, Irisoled::excited, Irisoled::happy, Irisoled::normal };
 IrisoledAnimation happyFaceAnim(HappyFace, getFrameCount(HappyFace), HappyFaceDelay, DurationOfAnim, false);
 
-const uint16_t SadFaceDelay[] = {1000, 1500, 450, 500};
-const unsigned char* SadFace[] = {Irisoled::despair, Irisoled::sad, Irisoled::bored, Irisoled::normal};
+const uint16_t SadFaceDelay[] = { 1000, 1500, 450, 500 };
+const unsigned char* SadFace[] = { Irisoled::despair, Irisoled::sad, Irisoled::bored, Irisoled::normal };
 IrisoledAnimation SadFaceAnim(SadFace, getFrameCount(SadFace), SadFaceDelay, DurationOfAnim, false);
 
-const uint16_t AngryFaceDelay[] = {1000, 500, 1450, 2000, 100};
-const unsigned char* AngryFace[] = {Irisoled::disoriented, Irisoled::disoriented, Irisoled::focused, Irisoled::furious, Irisoled::normal};
+const uint16_t AngryFaceDelay[] = { 1000, 500, 1450, 2000, 100 };
+const unsigned char* AngryFace[] = { Irisoled::disoriented, Irisoled::disoriented, Irisoled::focused, Irisoled::furious, Irisoled::normal };
 IrisoledAnimation AngryFaceAnim(AngryFace, getFrameCount(AngryFace), AngryFaceDelay, DurationOfAnim, false);
 
 IrisoledAnimation* currentAnim = &IdleFaceAnim;
@@ -111,8 +105,20 @@ int getWeatherInfo();
 void draw_weatherUI();
 void Promodoro_timer();
 void differentLetterSystemChanger();
-void differentLetterSystemChanger2(String &obj);
-void wifi_Interface(char i, String title = "Wi-Fi Name");
+void differentLetterSystemChanger2(String& obj);
+void wifi_Interface(char charPointer, String title = "Wi-Fi Name");
+
+void startWiFi(String &name, String &password) {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(name.c_str(), password.c_str());
+  isWIFI_Running = true;
+}
+
+void stopWiFi() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  isWIFI_Running = false;
+}
 
 void setEmotion(IrisoledAnimation* nextAnim) {
   if (currentAnim != nextAnim) {
@@ -131,41 +137,40 @@ int getMaxIndex() {
 
 char getSelectedChar() {
   int maxIdx = getMaxIndex();
-  if (i > maxIdx) i = maxIdx;
-  if (i < 0) i = 0;
-  if (differentLetterSystem == 0) return upperCaseLetters[i];
-  if (differentLetterSystem == 1) return lowerCaseLetters[i];
-  if (differentLetterSystem == 2) return digits[i];
-  return punctuations[i];
+  if (charPointer > maxIdx) charPointer = maxIdx;
+  if (charPointer < 0) charPointer = 0;
+  if (differentLetterSystem == 0) return upperCaseLetters[charPointer];
+  if (differentLetterSystem == 1) return lowerCaseLetters[charPointer];
+  if (differentLetterSystem == 2) return digits[charPointer];
+  return punctuations[charPointer];
 }
 
 void setup() {
   Serial.begin(115200);
   prfc.begin("Wi-Fi_Cred", true);
 
-  pinMode(gpio16, INPUT_PULLUP);
-  pinMode(gpio17, INPUT_PULLUP);
-  pinMode(gpio18, INPUT_PULLUP);
-  pinMode(gpio19, INPUT_PULLUP);
-  pinMode(gpio23, INPUT_PULLUP);
+  gpio_set_pull_mode(GPIO_NUM_16, GPIO_PULLUP_ONLY);
+  gpio_set_pull_mode(GPIO_NUM_17, GPIO_PULLUP_ONLY);
+  gpio_set_pull_mode(GPIO_NUM_18, GPIO_PULLUP_ONLY);
+  gpio_set_pull_mode(GPIO_NUM_19, GPIO_PULLUP_ONLY);
+  gpio_set_pull_mode(GPIO_NUM_23, GPIO_PULLUP_ONLY);
 
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
-      Serial.println("OLED initialization failed!");
-      while (true);
+    Serial.println("OLED initialization failed!");
+    while (true);
   }
 
   if (prfc.getString("name").length() > 0 && prfc.getString("password").length() > 0) {
-      wifiName = prfc.getString("name");
-      wifiPassword = prfc.getString("password");
-      WiFi.mode(WIFI_STA);
-      WiFi.begin(wifiName.c_str(), wifiPassword.c_str());
-      unsigned long startMs = millis();
-      while (WiFi.status() != WL_CONNECTED && millis() - startMs < 10000) {
-        delay(250);
-      }
-      if (WiFi.status() == WL_CONNECTED) {
-        isWifiSettings = false;
-      }
+    wifiName = prfc.getString("name");
+    wifiPassword = prfc.getString("password");
+    startWiFi(wifiName, wifiPassword);
+    unsigned long startMs = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - startMs < 10000) {
+      delay(250);
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      isWifiSettings = false;
+    }
   }
   prfc.end();
 
@@ -179,9 +184,10 @@ void setup() {
   if (!isWifiSettings) {
     configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
     draw_Clock();
+    currentAnim->start(0);
     return;
-  }  else {
-      wifi_Interface(getSelectedChar(), "Wi-Fi Name");
+  } else {
+    wifi_Interface(getSelectedChar(), "Wi-Fi Name");
   }
 }
 
@@ -198,17 +204,17 @@ static bool submitBtn = false;
 static bool clearBtn = false;
 
 void loop() {
-  int val16 = digitalRead(gpio16);
-  int val17 = digitalRead(gpio17);
-  int val18 = digitalRead(gpio18);
-  int val19 = digitalRead(gpio19);
-  int val23 = digitalRead(gpio23);
+  int val16 = gpio_get_level(GPIO_NUM_16);
+  int val17 = gpio_get_level(GPIO_NUM_17);
+  int val18 = gpio_get_level(GPIO_NUM_18);
+  int val19 = gpio_get_level(GPIO_NUM_19);
+  int val23 = gpio_get_level(GPIO_NUM_23);
 
   if (val16 != past16) {
     isLeft = (val16 == LOW && past16 == HIGH);
     past16 = val16;
     delay(delayedTime);
-  } 
+  }
   if (val17 != past17) {
     isRight = (val17 == LOW && past17 == HIGH);
     past17 = val17;
@@ -236,13 +242,18 @@ void loop() {
   static unsigned long lastWeatherGether = 0;
 
   if (!isWifiSettings) {
-    if (WiFi.status() == WL_CONNECTED && (!isFecthed || (millis() - lastWeatherGether >= 900000))) {
-      lastWeatherGether = millis();
-      int isSuccess = getWeatherInfo();
-      if (isSuccess == 0)
-        isFecthed = true;
-      else
-        lastWeatherGether = millis() - 900000 + 8000; // Retries Every 8 seconds
+    if (WiFi.status() == WL_CONNECTED){
+      if (!isFecthed || (millis() - lastWeatherGether >= 900000)) { // Gets data every ~15 minutes
+        lastWeatherGether = millis();
+        int isSuccess = getWeatherInfo();
+        if (isSuccess == 0)
+          isFecthed = true;
+        else
+          lastWeatherGether = millis() - 900000 + 8000;  // Retries Every 8 seconds
+      }
+    }
+    else {
+      startWiFi(wifiName, wifiPassword);
     }
 
     if (isRight) pageNumber++;
@@ -251,21 +262,23 @@ void loop() {
     if (pageNumber < 0) pageNumber = 0;
     if (pageNumber >= 3) pageNumber = 3;
 
-    if (pageNumber == 0) draw_Clock();
-    else if (pageNumber == 1) draw_weatherUI();
-    else if (pageNumber == 2) Promodoro_timer();
-    else if (pageNumber == 3) OledMascot();
+    switch (pageNumber) {
+      case 0: draw_Clock(); break;
+      case 1: OledMascot(); break;
+      case 2: Promodoro_timer(); break;
+      case 3: draw_weatherUI(); break;
+      default: OledMascot(); break;
+    }
     return;
   }
 
 
-  if (isLeft && i > 0) i--;
-  if (isRight) i++;
+  if (isLeft && charPointer > 0) charPointer--;
+  if (isRight) charPointer++;
 
   if (!isInName) {
     wifi_Interface(getSelectedChar(), "Wi-Fi Password");
-  }
-  else {
+  } else {
     wifi_Interface(getSelectedChar());
   }
 
@@ -275,29 +288,27 @@ void loop() {
   }
 
   if (isSysChgBtnPrsd) {
-      differentLetterSystem++;
+    differentLetterSystem++;
 
-      if (differentLetterSystem > 3) 
-        differentLetterSystem = 0;
-      differentLetterSystemChanger();
+    if (differentLetterSystem > 3)
+      differentLetterSystem = 0;
+    differentLetterSystemChanger();
   }
 
   delay(150);
   if (submitBtn && !clearBtn) {
     if (isInName) {
       differentLetterSystemChanger2(wifiName);
-    }
-    else {
+    } else {
       differentLetterSystemChanger2(wifiPassword);
     }
   }
 
-  
+
   if (clearBtn && !submitBtn && isInName) {
     if (wifiName.length() > 0) wifiName.remove(wifiName.length() - 1);
     wifi_Interface(getSelectedChar(), "Wi-Fi Name");
-  }
-  else if (clearBtn && !submitBtn && !isInName) {
+  } else if (clearBtn && !submitBtn && !isInName) {
     if (wifiPassword.length() > 0) wifiPassword.remove(wifiPassword.length() - 1);
     wifi_Interface(getSelectedChar(), "Wi-Fi Password");
   }
@@ -306,41 +317,39 @@ void loop() {
     isInName = false;
   }
 
-
   display.display();
 }
 
 void differentLetterSystemChanger() {
-    display.clearDisplay();
-    display.setCursor(3, 10);
-    char ch = getSelectedChar();
-    if (isInName) {
-      wifi_Interface(ch, "Wi-Fi Name");
-    }
-    else {
-      wifi_Interface(ch, "Wi-Fi Password");
-    }
-    display.display();
+  display.clearDisplay();
+  display.setCursor(3, 10);
+  char ch = getSelectedChar();
+  if (isInName) {
+    wifi_Interface(ch, "Wi-Fi Name");
+  } else {
+    wifi_Interface(ch, "Wi-Fi Password");
+  }
+  display.display();
 }
 
-void differentLetterSystemChanger2(String &obj) {
+void differentLetterSystemChanger2(String& obj) {
   char ch = getSelectedChar();
   obj += ch;
   wifi_Interface(ch, isInName ? "Wi-Fi Name" : "Wi-Fi Password");
 }
 
-void botton_SelectorBar(char i) {
+void botton_SelectorBar(char charPointer) {
   display.drawFastHLine(0, 44, SCREEN_WIDTH, SSD1306_WHITE);
   display.setTextSize(2);
-  
+
   display.setCursor(16, 51);
   display.print(F("<  "));
-  display.print(i);
+  display.print(charPointer);
   display.print(F("  >"));
   display.display();
 }
 
-void wifi_Interface(char i, String title) {
+void wifi_Interface(char charPointer, String title) {
   display.clearDisplay();
   display.setTextSize(1);
 
@@ -353,12 +362,11 @@ void wifi_Interface(char i, String title) {
   display.setTextWrap(true);
   if (title == "Wi-Fi Name") {
     display.println(wifiName);
-  }
-  else {    
+  } else {
     display.println(wifiPassword);
   }
 
-  botton_SelectorBar(i);
+  botton_SelectorBar(charPointer);
   display.display();
 }
 
@@ -401,7 +409,7 @@ int getWeatherInfo() {
   if (WiFi.status() == WL_CONNECTED) {
     WiFiClientSecure client;
     client.setInsecure();
-    
+
     HTTPClient http;
     http.begin(client, url);
     int httpCode = http.GET();
@@ -415,21 +423,19 @@ int getWeatherInfo() {
         humidity = doc["current"]["relative_humidity_2m"];
         isDay = doc["current"]["is_day"];
         weatherCode = doc["current"]["weather_code"];
-      }
-      else {
+      } else {
         http.end();
         return 1;
       }
-    } 
-    else {
+    } else {
       http.end();
       return httpCode;
     }
     http.end();
+  } else {
+    return 2;
   }
-  else {
-      return 2;
-  }
+  stopWiFi();
   return 0;
 }
 
@@ -444,17 +450,16 @@ void draw_weatherUI() {
 
   if (isDay == 0) {
     display.drawBitmap(SCREEN_WIDTH - 10, 0, night_icon_8x8, 8, 8, SSD1306_WHITE);
-  }
-  else {
+  } else {
     display.drawBitmap(SCREEN_WIDTH - 10, 0, day_icon_8x8, 8, 8, SSD1306_WHITE);
   }
   display.setCursor(3, 18);
 
   switch (weatherCode) {
-    case 0:  display.print(F("Clear Sky")); break;
-    case 1:  display.print(F("Mainly Clear Sky")); break;
-    case 2:  display.print(F("Partialy Cloudy Sky")); break;
-    case 3:  display.print(F("Gloomy Sky")); break;
+    case 0: display.print(F("Clear Sky")); break;
+    case 1: display.print(F("Mainly Clear Sky")); break;
+    case 2: display.print(F("Partialy Cloudy Sky")); break;
+    case 3: display.print(F("Gloomy Sky")); break;
     case 45: display.print(F("Foggy Weather")); break;
     case 48: display.print(F("Clear Sky")); break;
     case 51: display.print(F("Light Drizzle")); break;
@@ -500,12 +505,16 @@ void draw_Clock() {
   display.clearDisplay();
   display.setTextWrap(false);
 
-  if (WiFi.status() != WL_CONNECTED) {
-    display.setTextSize(1);
-    display.setCursor(0, 24);
-    display.print("No WiFi");
-    display.display();
-    return;
+  if (!didTimeSynced) {
+    if (WiFi.status() != WL_CONNECTED) {
+      display.setTextSize(1);
+      display.setCursor(0, 24);
+      display.print("No WiFi");
+      display.display();
+      return;
+    }
+    didTimeSynced = true;
+    stopWiFi();
   }
 
   struct tm timeinfo;
@@ -516,7 +525,6 @@ void draw_Clock() {
     display.display();
     return;
   }
-
   display.setTextSize(2);
   display.setCursor(0, 20);
   display.println(&timeinfo, "%I:%M:%S%p");
@@ -526,12 +534,12 @@ void draw_Clock() {
 void Promodoro_timer() {
   display.clearDisplay();
   display.setTextSize(1);
-  display.setCursor(0,0);
+  display.setCursor(0, 0);
   display.print(F("Set Timer"));
   display.drawFastHLine(0, 11, SCREEN_WIDTH, SSD1306_WHITE);
   display.setTextSize(2);
   display.setCursor(10, 30);
-  
+
   static unsigned long prev = millis();
   static unsigned long lastSec = millis();
   static bool showDigit = true;
@@ -539,12 +547,12 @@ void Promodoro_timer() {
   if (isSysChgBtnPrsd) {
     pointerOfTimer = (pointerOfTimer + 1) % 3;
     showDigit = true;
-    prev = millis();  
+    prev = millis();
   }
 
   if (millis() - prev >= 500) {
     showDigit = !showDigit;
-    prev = millis();  
+    prev = millis();
   }
 
   if (submitBtn && !running) {
@@ -553,7 +561,7 @@ void Promodoro_timer() {
     else if (pointerOfTimer == 2) timerSecond = (timerSecond + 1) % 60;
   }
 
-  if (clearBtn && !running) {  
+  if (clearBtn && !running) {
     if (pointerOfTimer == 0) timerHour = (timerHour + 23) % 24;
     else if (pointerOfTimer == 1) timerMin = (timerMin + 59) % 60;
     else if (pointerOfTimer == 2) timerSecond = (timerSecond + 59) % 60;
@@ -593,6 +601,5 @@ void Promodoro_timer() {
 }
 
 void OledMascot() {
-  display.clearDisplay();
-  currentAnim->update(display, 0,0,SCREEN_WIDTH, SCREEN_HEIGHT) ;
+  currentAnim->update(display, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
