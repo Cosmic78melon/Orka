@@ -56,6 +56,9 @@ uint8_t pointerOfTimer = 0;
 bool isWIFI_Running = true;
 bool didTimeSynced = true;
 
+static long alarmStart = 0;
+static bool firstTimeTimer = true;
+static unsigned long syncStart = millis();
 // Icons
 const unsigned char night_icon_8x8[] PROGMEM = { 0x1c, 0x30, 0x62, 0x60, 0x64, 0x38, 0x1e, 0x00 };
 const unsigned char day_icon_8x8[] PROGMEM = { 0x10, 0x54, 0x38, 0x7c, 0x38, 0x54, 0x10, 0x00 };
@@ -149,6 +152,8 @@ void setup() {
   Serial.begin(115200);
   prfc.begin("Wi-Fi_Cred", true);
 
+  gpio_set_direction(GPIO_NUM_4, GPIO_MODE_INPUT);
+  gpio_set_direction(GPIO_NUM_13,GPIO_MODE_OUTPUT);
   gpio_set_pull_mode(GPIO_NUM_16, GPIO_PULLUP_ONLY);
   gpio_set_pull_mode(GPIO_NUM_17, GPIO_PULLUP_ONLY);
   gpio_set_pull_mode(GPIO_NUM_18, GPIO_PULLUP_ONLY);
@@ -519,9 +524,15 @@ void draw_Clock() {
 
   struct tm timeinfo;
   if (!getLocalTime(&timeinfo, 200)) {
+
     display.setTextSize(1);
     display.setCursor(0, 24);
-    display.print("Syncing time...");
+    if (millis() - syncStart < 15000) {
+      display.print("Syncing time...");
+    } else {
+      display.print("NTP sync failed");
+      ESP.restart();
+    }
     display.display();
     return;
   }
@@ -569,12 +580,14 @@ void Promodoro_timer() {
 
   if (clearBtn && submitBtn) {
     running = !running;
+    firstTimeTimer = false;
     lastSec = millis();
   }
 
+  long rem = 0;
   if (running && millis() - lastSec >= 1000) {
     lastSec += 1000;
-    long rem = timerHour * 3600L + timerMin * 60L + timerSecond;
+    rem = timerHour * 3600L + timerMin * 60L + timerSecond;
     if (rem > 0) {
       rem--;
       timerHour = rem / 3600;
@@ -582,6 +595,19 @@ void Promodoro_timer() {
       timerSecond = rem % 60;
     } else {
       running = false;
+      alarmStart = millis();
+    }
+  }
+
+  if (!running && !firstTimeTimer) {
+    if (millis() - alarmStart <= 20000) {
+      tone(13, 440, 200); // A4 note
+      delay(250);
+      tone(13, 880, 200); // A5 note
+      delay(400);
+    }
+    else {
+      noTone(13);
     }
   }
 
@@ -596,10 +622,10 @@ void Promodoro_timer() {
 
   if (pointerOfTimer == 2 && !running && !showDigit) display.print("  ");
   else display.print(timerSecond);
-
   display.display();
 }
 
 void OledMascot() {
+  int val13 = gpio_get_level(GPIO_NUM_4);
   currentAnim->update(display, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
