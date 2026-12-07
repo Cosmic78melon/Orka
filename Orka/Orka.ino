@@ -69,26 +69,17 @@ const unsigned char day_icon_8x8[] PROGMEM = { 0x10, 0x54, 0x38, 0x7c, 0x38, 0x5
 #define OLED_ADDRESS 0x3C
 
 #define getFrameCount(array) (sizeof(array) / sizeof((array)[0]))
-#define DurationOfAnim 2000
-
-enum emotionalState {
-  IDLE_Face,
-  HAPPY_Face,
-  SAD_Face,
-  ANGRY_DisOriented_Face
-};
-emotionalState currentAnimation = IDLE_Face;
-
+#define DurationOfAnim 5000
 
 const uint16_t IdleFaceDelay[] = { 500, 100, 100, 500 };
 const unsigned char* IdleFace[] = { Irisoled::normal, Irisoled::wink_left, Irisoled::wink_right, Irisoled::normal };
 IrisoledAnimation IdleFaceAnim(IdleFace, getFrameCount(IdleFace), IdleFaceDelay, 700, true);
 
-const uint16_t HappyFaceDelay[] = { 100, 1500, 3450, 500 };
+const uint16_t HappyFaceDelay[] = { 100, 700, 1700, 700 , 200};
 const unsigned char* HappyFace[] = { Irisoled::normal, Irisoled::happy, Irisoled::excited, Irisoled::happy, Irisoled::normal };
 IrisoledAnimation happyFaceAnim(HappyFace, getFrameCount(HappyFace), HappyFaceDelay, DurationOfAnim, false);
 
-const uint16_t SadFaceDelay[] = { 1000, 1500, 450, 500 };
+const uint16_t SadFaceDelay[] = { 1000, 1500, 2750, 700 };
 const unsigned char* SadFace[] = { Irisoled::despair, Irisoled::sad, Irisoled::bored, Irisoled::normal };
 IrisoledAnimation SadFaceAnim(SadFace, getFrameCount(SadFace), SadFaceDelay, DurationOfAnim, false);
 
@@ -115,12 +106,6 @@ void startWiFi(String &name, String &password) {
   WiFi.mode(WIFI_STA);
   WiFi.begin(name.c_str(), password.c_str());
   isWIFI_Running = true;
-}
-
-void stopWiFi() {
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  isWIFI_Running = false;
 }
 
 void setEmotion(IrisoledAnimation* nextAnim) {
@@ -173,9 +158,7 @@ void setup() {
     while (WiFi.status() != WL_CONNECTED && millis() - startMs < 10000) {
       delay(250);
     }
-    if (WiFi.status() == WL_CONNECTED) {
-      isWifiSettings = false;
-    }
+    isWifiSettings = (WiFi.status() != WL_CONNECTED);
   }
   prfc.end();
 
@@ -257,9 +240,6 @@ void loop() {
           lastWeatherGether = millis() - 900000 + 8000;  // Retries Every 8 seconds
       }
     }
-    else {
-      startWiFi(wifiName, wifiPassword);
-    }
 
     if (isRight) pageNumber++;
     if (isLeft) pageNumber--;
@@ -269,7 +249,7 @@ void loop() {
 
     switch (pageNumber) {
       case 0: draw_Clock(); break;
-      case 1: OledMascot(); break;
+      case 1: OledMascot(); break; 
       case 2: Promodoro_timer(); break;
       case 3: draw_weatherUI(); break;
       default: OledMascot(); break;
@@ -388,7 +368,7 @@ void writeInMemory() {
   display.display();
   delay(1000);
 
-  if (wifiName.length() > 0 && wifiName.length() > 0) {
+  if (wifiName.length() > 0 && wifiPassword.length() > 0) {
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifiName.c_str(), wifiPassword.c_str());
     unsigned long startMs = millis();
@@ -440,7 +420,6 @@ int getWeatherInfo() {
   } else {
     return 2;
   }
-  stopWiFi();
   return 0;
 }
 
@@ -519,7 +498,6 @@ void draw_Clock() {
       return;
     }
     didTimeSynced = true;
-    stopWiFi();
   }
 
   struct tm timeinfo;
@@ -625,7 +603,31 @@ void Promodoro_timer() {
   display.display();
 }
 
+static long happyAnimDuration = 0;
+static long howLongNotBeingTouched = 0;
+static bool isHappy = false;
+static bool isSad = false;
+
 void OledMascot() {
-  int val13 = gpio_get_level(GPIO_NUM_4);
+  int val4 = gpio_get_level(GPIO_NUM_4);
+
+  if (val4 == 1 && !isHappy && (millis() - howLongNotBeingTouched >= 10000 || howLongNotBeingTouched == 0)) {
+    setEmotion(&happyFaceAnim);
+    happyAnimDuration = millis();
+    howLongNotBeingTouched = millis();
+    isHappy = true;
+  }
+
+  if (val4 == 0 && isHappy && !isSad) {
+    setEmotion(&SadFaceAnim);
+    isSad = true;
+  }
+
+  if (millis() - happyAnimDuration > DurationOfAnim && isHappy && isSad) {
+    happyAnimDuration = millis();
+    setEmotion(&IdleFaceAnim);
+    isHappy = false;
+    isSad = false;
+  }
   currentAnim->update(display, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
