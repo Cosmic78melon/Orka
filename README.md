@@ -2,6 +2,7 @@
 # Orka - Your **Friendly** Desk Bot
 
 ## What does this small deskbot do??
+![Orka Picture One](./Assets/Demos/orka%207.jpg)
 ![Orka Picture One](./Assets/Demos/orka%201.jpg)
 - This is actually a friendly deskbot that has **10+ emotional state** and it changes based on it's mode and also at random.
 - Tells you current **Time**.
