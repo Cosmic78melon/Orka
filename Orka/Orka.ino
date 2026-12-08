@@ -1969,12 +1969,37 @@ void MakingAnimation(const AnimationDataType& c, uint16_t i) {
   }
 }
 
+static int past16 = HIGH, past17 = HIGH, past18 = HIGH, past19 = HIGH, past23 = HIGH;
+static bool isLeft = false, isRight = false, isSysChgBtnPrsd = false, submitBtn = false, clearBtn = false;
+
+bool shouldExitAnim() {
+  int val16 = gpio_get_level(GPIO_NUM_16);
+  int val17 = gpio_get_level(GPIO_NUM_17);
+  isLeft = (val16 == LOW && past16 == HIGH);
+  isRight = (val17 == LOW && past17 == HIGH);
+  past16 = val16;
+  past17 = val17;
+
+  if (isRight) {
+    pageNumber++;
+    if (pageNumber > 3) pageNumber = 3;
+    return true;
+  }
+  if (isLeft) {
+    pageNumber--;
+    if (pageNumber < 0) pageNumber = 0;
+    return true;
+  }
+  return false;
+}
+
 void showingAnim(uint16_t ms) {
   display.clearDisplay();
   display.drawBitmap(0, 0, AnimationBuffer, SCREEN_WIDTH, SCREEN_HEIGHT, SSD1306_WHITE);
   display.display();
   uint32_t startMs = millis();
   while (millis() - startMs < ms) {
+    if (shouldExitAnim()) return;
     yield();
   }
 }
@@ -1997,6 +2022,7 @@ void playingAnimation(const AnimationDataType& c, uint16_t holdAnim) {
     }
   } while (millis() - t0 < holdAnim);
 }
+
 
 void OledMascot();
 void draw_Clock();
@@ -2076,9 +2102,7 @@ void setup() {
   }
 }
 
-static int past16 = HIGH, past17 = HIGH, past18 = HIGH, past19 = HIGH, past23 = HIGH;
 
-static bool isLeft = false, isRight = false, isSysChgBtnPrsd = false, submitBtn = false, clearBtn = false;
 
 void loop() {
   int val16 = gpio_get_level(GPIO_NUM_16);
